@@ -1,10 +1,12 @@
 import sys
+import re
 import argparse
 from fleet import (
     add_car, add_trip, add_fuel, add_maintain,
     get_car_report, get_monthly_report,
     VALID_CAR_TYPES, VALID_FUEL_TYPES, VALID_MAINTAIN_TYPES
 )
+from storage import get_car, car_exists
 
 
 def print_help():
@@ -97,14 +99,34 @@ def parse_args():
         sys.exit(1)
 
 
+def validate_month_format(month):
+    pattern = r'^\d{4}-\d{2}$'
+    if not re.match(pattern, month):
+        print(f"错误: 月份格式不正确，应为 YYYY-MM，如 2024-03")
+        sys.exit(1)
+
+
 def main():
     command, args = parse_args()
     
     if command == "add-car":
+        if args.type not in VALID_CAR_TYPES:
+            print(f"错误: 车型必须是: {', '.join(VALID_CAR_TYPES)}")
+            sys.exit(1)
+        if args.fuel not in VALID_FUEL_TYPES:
+            print(f"错误: 燃料类型必须是: {', '.join(VALID_FUEL_TYPES)}")
+            sys.exit(1)
         success, msg = add_car(args.plate, args.type, args.fuel, args.mileage)
         print(msg)
     
     elif command == "trip":
+        if not car_exists(args.plate):
+            print(f"错误: 车辆 {args.plate} 不存在")
+            sys.exit(1)
+        car = get_car(args.plate)
+        if args.mileage_end <= car["mileage"]:
+            print(f"错误: 终止里程 {args.mileage_end} 必须大于当前里程 {car['mileage']}")
+            sys.exit(1)
         success, msg = add_trip(args.plate, args.date, args.driver, args.from_loc, args.to, args.mileage_end)
         print(msg)
     
@@ -113,6 +135,9 @@ def main():
         print(msg)
     
     elif command == "maintain":
+        if args.type not in VALID_MAINTAIN_TYPES:
+            print(f"错误: 保养类型必须是: {', '.join(VALID_MAINTAIN_TYPES)}")
+            sys.exit(1)
         success, msg = add_maintain(args.plate, args.date, args.type, args.cost)
         print(msg)
     
@@ -130,6 +155,7 @@ def main():
         print(f"  总保养费: {report['total_maintain_cost'] / 100:.2f} 元")
     
     elif command == "monthly":
+        validate_month_format(args.month)
         stats = get_monthly_report(args.month)
         if not stats:
             print(f"{args.month} 月无记录")
